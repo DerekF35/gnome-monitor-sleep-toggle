@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<schemalist>
+  <schema id="org.gnome.shell.extensions.gnome-monitor-sleep-toggle"
+          path="/org/gnome/shell/extensions/gnome-monitor-sleep-toggle/">
+    <key name="sleep-mode" type="s">
+      <default>'screensaver'</default>
+      <summary>Monitor sleep method</summary>
+      <description>
+        'screensaver': triggers GNOME's native idle-blank pipeline via org.gnome.ScreenSaver.SetActive(true).
+        'dpms': turns monitors off immediately via org.gnome.Mutter.DisplayConfig.PowerSaveMode without triggering ScreenSaver or locking.
+      </description>
+      <choices>
+        <choice value='screensaver'/>
+        <choice value='dpms'/>
+      </choices>
+    </key>
+  </schema>
+</schemalist>

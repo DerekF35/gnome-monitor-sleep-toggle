@@ -1,10 +1,17 @@
 # gnome-monitor-sleep-toggle
 
-A lightweight GNOME Shell extension that adds a single-click button to the top bar to put all monitors to sleep (black) without locking the session.
+A lightweight GNOME Shell extension that adds a single-click button to the top bar to put all monitors to sleep.
 
-## How It Works
+## Sleep Modes (Configurable)
 
-Clicking the monitor icon in the top-right panel waits 500 ms (to avoid mouse-release jitter) and sets `org.gnome.Mutter.DisplayConfig.PowerSaveMode` to `3` (`OFF`). It registers a Mutter `IdleMonitor` user-active watch so any mouse movement or keyboard input wakes the displays back to `0` (`ON`).
+Open extension preferences via the GNOME Extensions app or:
+
+```bash
+gnome-extensions prefs gnome-monitor-sleep-toggle@DerekF35
+```
+
+1. **GNOME Idle / ScreenSaver (Default):** Calls `org.gnome.ScreenSaver.SetActive(true)` to trigger GNOME's native idle-blank pipeline (locks only if Screen Lock is enabled in GNOME Settings).
+2. **Instant Monitor Off (DPMS):** Sets `org.gnome.Mutter.DisplayConfig.PowerSaveMode` to `3` (`OFF`) immediately without locking or marking you idle, and wakes displays back to `0` (`ON`) on mouse/keyboard input.
 
 ## Requirements
 
@@ -22,8 +29,10 @@ Clicking the monitor icon in the top-right panel waits 500 ms (to avoid mouse-re
 
 ```bash
 EXT_DIR="$HOME/.local/share/gnome-shell/extensions/gnome-monitor-sleep-toggle@DerekF35"
-mkdir -p "$EXT_DIR"
-cp extension.js metadata.json "$EXT_DIR/"
+mkdir -p "$EXT_DIR/schemas"
+cp extension.js metadata.json prefs.js "$EXT_DIR/"
+cp schemas/org.gnome.shell.extensions.gnome-monitor-sleep-toggle.gschema.xml "$EXT_DIR/schemas/"
+glib-compile-schemas "$EXT_DIR/schemas"
 gnome-extensions enable gnome-monitor-sleep-toggle@DerekF35
 ```
 

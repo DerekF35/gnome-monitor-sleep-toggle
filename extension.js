@@ -12,8 +12,9 @@ const MAX_REAPPLY_ATTEMPTS = 5;
 
 const MonitorSleepButton = GObject.registerClass(
 class MonitorSleepButton extends PanelMenu.Button {
-    _init() {
+    _init(settings) {
         super._init(0.0, 'gnome-monitor-sleep-toggle', true);
+        this._settings = settings;
         this._timeoutId = null;
         this._reapplyTimeoutId = null;
         this._activeWatchId = null;
@@ -62,12 +63,42 @@ class MonitorSleepButton extends PanelMenu.Button {
                 this._idleMonitor.remove_watch(this._activeWatchId);
                 this._activeWatchId = null;
             }
-            this._isSleeping = true;
-            this._reapplyCount = 0;
-            this._setPowerSaveMode(3);
-            this._activeWatchId = this._idleMonitor.add_user_active_watch(() => this._wakeUp());
+
+            const mode = this._settings.get_string('sleep-mode');
+            if (mode === 'screensaver') {
+                this._isSleeping = false;
+                this._reapplyCount = 0;
+                this._activateScreenSaver();
+            } else {
+                this._isSleeping = true;
+                this._reapplyCount = 0;
+                this._setPowerSaveMode(3);
+                this._activeWatchId = this._idleMonitor.add_user_active_watch(() => this._wakeUp());
+            }
+
             return GLib.SOURCE_REMOVE;
         });
+    }
+
+    _activateScreenSaver() {
+        Gio.DBus.session.call(
+            'org.gnome.ScreenSaver',
+            '/org/gnome/ScreenSaver',
+            'org.gnome.ScreenSaver',
+            'SetActive',
+            new GLib.Variant('(b)', [true]),
+            null,
+            Gio.DBusCallFlags.NONE,
+            -1,
+            null,
+            (conn, res) => {
+                try {
+                    conn.call_finish(res);
+                } catch (e) {
+                    console.error(`gnome-monitor-sleep-toggle: failed to activate ScreenSaver: ${e.message}`);
+                }
+            }
+        );
     }
 
     _wakeUp() {
@@ -162,12 +193,14 @@ class MonitorSleepButton extends PanelMenu.Button {
 
 export default class MonitorSleepExtension extends Extension {
     enable() {
-        this._indicator = new MonitorSleepButton();
+        this._settings = this.getSettings();
+        this._indicator = new MonitorSleepButton(this._settings);
         Main.panel.addToStatusArea(this.uuid, this._indicator, 1, 'right');
     }
 
     disable() {
         this._indicator?.destroy();
         this._indicator = null;
+        this._settings = null;
     }
 }
