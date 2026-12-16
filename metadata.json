@@ -1,0 +1,11 @@
+{
+  "uuid": "gnome-monitor-sleep-toggle@DerekF35",
+  "name": "gnome-monitor-sleep-toggle",
+  "description": "Single-click top bar button to put monitors to sleep without locking.",
+  "url": "https://github.com/DerekF35/gnome-monitor-sleep-toggle",
+  "shell-version": [
+    "50",
+    "51"
+  ],
+  "version": 1
+}
