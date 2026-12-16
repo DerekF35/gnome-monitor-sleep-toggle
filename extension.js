@@ -8,18 +8,33 @@ import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import * as PanelMenu from 'resource:///org/gnome/shell/ui/panelMenu.js';
 import { Extension } from 'resource:///org/gnome/shell/extensions/extension.js';
 
+const MAX_REAPPLY_ATTEMPTS = 5;
+
 const MonitorSleepButton = GObject.registerClass(
 class MonitorSleepButton extends PanelMenu.Button {
     _init() {
         super._init(0.0, 'gnome-monitor-sleep-toggle', true);
         this._timeoutId = null;
+        this._reapplyTimeoutId = null;
         this._activeWatchId = null;
+        this._isSleeping = false;
+        this._reapplyCount = 0;
         this._idleMonitor = global.backend.get_core_idle_monitor();
 
         this.add_child(new St.Icon({
             icon_name: 'video-display-symbolic',
             style_class: 'system-status-icon',
         }));
+
+        this._signalSubId = Gio.DBus.session.signal_subscribe(
+            'org.gnome.Mutter.DisplayConfig',
+            'org.freedesktop.DBus.Properties',
+            'PropertiesChanged',
+            '/org/gnome/Mutter/DisplayConfig',
+            'org.gnome.Mutter.DisplayConfig',
+            Gio.DBusSignalFlags.NONE,
+            this._onDisplayConfigPropertiesChanged.bind(this)
+        );
 
         this.connect('button-release-event', (_actor, event) => {
             if (event.get_button() === Clutter.BUTTON_PRIMARY) {
@@ -35,6 +50,10 @@ class MonitorSleepButton extends PanelMenu.Button {
             GLib.Source.remove(this._timeoutId);
             this._timeoutId = null;
         }
+        if (this._reapplyTimeoutId !== null) {
+            GLib.Source.remove(this._reapplyTimeoutId);
+            this._reapplyTimeoutId = null;
+        }
 
         // Brief delay prevents mouse-release jitter from immediately waking displays.
         this._timeoutId = GLib.timeout_add(GLib.PRIORITY_DEFAULT, 500, () => {
@@ -43,11 +62,52 @@ class MonitorSleepButton extends PanelMenu.Button {
                 this._idleMonitor.remove_watch(this._activeWatchId);
                 this._activeWatchId = null;
             }
+            this._isSleeping = true;
+            this._reapplyCount = 0;
             this._setPowerSaveMode(3);
-            this._activeWatchId = this._idleMonitor.add_user_active_watch(() => {
-                this._activeWatchId = null;
-                this._setPowerSaveMode(0);
-            });
+            this._activeWatchId = this._idleMonitor.add_user_active_watch(() => this._wakeUp());
+            return GLib.SOURCE_REMOVE;
+        });
+    }
+
+    _wakeUp() {
+        this._isSleeping = false;
+        this._activeWatchId = null;
+        this._reapplyCount = 0;
+        if (this._reapplyTimeoutId !== null) {
+            GLib.Source.remove(this._reapplyTimeoutId);
+            this._reapplyTimeoutId = null;
+        }
+        this._setPowerSaveMode(0);
+    }
+
+    _onDisplayConfigPropertiesChanged(_conn, _sender, _path, _iface, _signal, parameters) {
+        if (!this._isSleeping)
+            return;
+
+        const [, changedProps] = parameters.deep_unpack();
+        if (!('PowerSaveMode' in changedProps))
+            return;
+
+        const mode = changedProps.PowerSaveMode.deep_unpack();
+        if (mode !== 0) {
+            this._reapplyCount = 0;
+            return;
+        }
+
+        if (this._reapplyCount >= MAX_REAPPLY_ATTEMPTS)
+            return;
+
+        if (this._reapplyTimeoutId !== null) {
+            GLib.Source.remove(this._reapplyTimeoutId);
+            this._reapplyTimeoutId = null;
+        }
+
+        this._reapplyCount += 1;
+        this._reapplyTimeoutId = GLib.timeout_add(GLib.PRIORITY_DEFAULT, 250, () => {
+            this._reapplyTimeoutId = null;
+            if (this._isSleeping)
+                this._setPowerSaveMode(3);
             return GLib.SOURCE_REMOVE;
         });
     }
@@ -78,9 +138,18 @@ class MonitorSleepButton extends PanelMenu.Button {
     }
 
     destroy() {
+        this._isSleeping = false;
+        if (this._signalSubId) {
+            Gio.DBus.session.signal_unsubscribe(this._signalSubId);
+            this._signalSubId = 0;
+        }
         if (this._timeoutId !== null) {
             GLib.Source.remove(this._timeoutId);
             this._timeoutId = null;
+        }
+        if (this._reapplyTimeoutId !== null) {
+            GLib.Source.remove(this._reapplyTimeoutId);
+            this._reapplyTimeoutId = null;
         }
         if (this._activeWatchId !== null) {
             this._idleMonitor.remove_watch(this._activeWatchId);
